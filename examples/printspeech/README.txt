@@ -8,7 +8,8 @@ second of fixation. Every block ends with 15 seconds of fixation. The final
 message lasts five seconds. Practice has four blocks, nine trials, no baseline
 and a one-second final message.
 
-Install the BACS2 font used by PrintSpeech before running the task. The
+Install BACS2sans on the presentation computer or place BACS2sans.otf in
+``eegnb/experiments/printspeech/stimuli/fonts/`` in the experiment checkout. The
 false-font condition displays ordinary letter strings using its pseudoletters.
 The font authors distribute their files in the `BACS project <https://osf.io/dj8qm/>`_.
 The included CSV combines the English PrintSpeech condition lists and the

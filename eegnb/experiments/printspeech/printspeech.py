@@ -54,8 +54,7 @@ class PrintSpeech(BaseExperiment):
     def load_stimulus(self):
         from psychopy import sound
 
-        if not font.have_font("BACS2"):
-            raise RuntimeError("Install the BACS2 false font before running PrintSpeech.")
+        false_font = self._false_font()
         self.window.mouseVisible = False
         self.fixation = self._text("+")
         self.words = {}
@@ -68,12 +67,24 @@ class PrintSpeech(BaseExperiment):
                     clip.setVolume(1.0 if self.practice else 0.6)
                     self.audio[trial.stimulus] = clip
             else:
-                face = "BACS2" if trial.condition.startswith("visff") else "Open Sans"
+                face = false_font if trial.condition.startswith("visff") else "Open Sans"
                 self.words[trial.condition, trial.stimulus] = self._text(trial.stimulus, face)
         message = ("End of practice. Let the experimenter know you are done." if self.practice
                    else "You will now move on to the next section. Please let the "
                         "experimenter know so they can set it up.")
         self.end_message = self._text(message, height=0.06)
+
+    @staticmethod
+    def _false_font():
+        if font.have_font("BACS2"):
+            return "BACS2"
+        name = "BACS2sans"
+        path = STIMULI / "fonts" / (name + ".otf")
+        if not font.have_font(name) and path.is_file():
+            font.add_file(str(path))
+        if not font.have_font(name):
+            raise RuntimeError(f"Install {name} or place its OTF file at {path}.")
+        return name
 
     def _text(self, text, face="Open Sans", height=0.1, color="white"):
         return visual.TextStim(self.window, text=text, font=face, height=height,
