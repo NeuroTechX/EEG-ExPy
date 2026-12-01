@@ -39,3 +39,11 @@ else:
         from .auditory_oddball.aob import AuditoryOddball
     except ImportError:
         AuditoryOddball = MissingExperiment
+
+if TYPE_CHECKING:
+    from .printspeech.printspeech import PrintSpeech
+else:
+    try:
+        from .printspeech.printspeech import PrintSpeech
+    except ImportError:
+        PrintSpeech = MissingExperiment
