@@ -7,6 +7,7 @@
 
 import sys
 import logging
+from threading import Event, Thread
 from time import sleep, time
 from datetime import datetime
 from multiprocessing import Process
@@ -73,6 +74,60 @@ brainflow_devices = [
 xid_devices = [
    "nirsport2"
 ]
+
+
+class DummyEEG:
+    """EEG-ExPy recorder for testing multi-device acquisition and event markers."""
+
+    def __init__(self, sampling_rate=250, channels=None):
+        self.device_name = "eegnb_dummy"
+        self.backend = "eegnb_dummy"
+        self.sfreq = sampling_rate
+        self.channels = channels or ["EEG 1", "EEG 2"]
+        self.ch_names = self.channels
+        self.n_channels = len(self.channels)
+        self.markers = []
+        self._stop_event = Event()
+        self._thread = None
+        self.save_fn = None
+
+    def start(self, fn, duration=None):
+        if self._thread and self._thread.is_alive():
+            raise RuntimeError("Dummy EEG recorder is already running.")
+        self.save_fn = Path(fn)
+        self.save_fn.parent.mkdir(parents=True, exist_ok=True)
+        self.markers = []
+        self._stop_event.clear()
+        self._thread = Thread(target=self._record, daemon=True)
+        self._thread.start()
+
+    def _record(self):
+        import time
+        rows = []
+        start = time.time()
+        while not self._stop_event.is_set():
+            timestamp = time.time()
+            elapsed = timestamp - start
+            signal = [np.sin(elapsed * (channel + 1)) for channel in range(self.n_channels)]
+            rows.append([timestamp, *signal])
+            time.sleep(1 / self.sfreq)
+        channel_names = getattr(self, "recording_channel_names", self.channels)
+        samples = pd.DataFrame(rows, columns=["timestamps", *channel_names])
+        samples["stim"] = 0
+        for marker, timestamp in self.markers:
+            index = (samples["timestamps"] - timestamp).abs().idxmin()
+            samples.at[index, "stim"] = marker
+        samples.to_csv(self.save_fn, index=False)
+
+    def push_sample(self, marker, timestamp, marker_name=None):
+        if isinstance(marker, list):
+            marker = marker[0]
+        self.markers.append((int(marker), timestamp))
+
+    def stop(self):
+        self._stop_event.set()
+        if self._thread:
+            self._thread.join()
 
 class EEG:
     device_name: str
@@ -256,8 +311,6 @@ class EEG:
             # set mac address parameter in case
             if self.mac_address is None:
                 print("No MAC address provided, attempting to connect without one")
-            else:
-                self.brainflow_params.mac_address = self.mac_address
 
         elif self.device_name == "ganglion_wifi":
             self.brainflow_id = BoardIds.GANGLION_WIFI_BOARD.value
@@ -316,8 +369,6 @@ class EEG:
 
         elif self.device_name == "museS_athena_bfn":
             self.brainflow_id = BoardIds.MUSE_S_ATHENA_BOARD.value
-            if self.mac_address:
-                self.brainflow_params.mac_address = self.mac_address
             options = str(self.other or "p1041").strip()
             if "=" not in options:
                 options = f"preset={options}"
@@ -345,6 +396,8 @@ class EEG:
             self.brainflow_id = BoardIds.SYNTHETIC_BOARD.value
 
         # some devices allow for an optional serial number parameter for better connection
+        if self.mac_address:
+            self.brainflow_params.mac_address = self.mac_address
         if self.serial_num:
             serial_num = str(self.serial_num)
             self.brainflow_params.serial_number = serial_num
@@ -427,6 +480,7 @@ class EEG:
 
         # Subtract five seconds of settling time from beginning
         total_data = total_data[5 * self.sfreq :]
+        ch_names = getattr(self, "recording_channel_names", ch_names)
         data_df = pd.DataFrame(total_data, columns=["timestamps"] + ch_names + ["stim"])
         data_df.to_csv(self.save_fn, index=False)
 
