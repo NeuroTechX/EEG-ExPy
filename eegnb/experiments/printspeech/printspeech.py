@@ -24,7 +24,7 @@ class PrintSpeech(BaseExperiment):
     """
 
     def __init__(self, variant="EPS1", eeg=None, devices=None, save_fn=None,
-                 list_seed=None, use_fullscr=True, screen_num=0):
+                 list_seed=None, use_fullscr=True, screen_num=0, test=False):
         if variant not in VARIANTS:
             raise ValueError(f"Unknown PrintSpeech variant {variant!r}. Choose from {VARIANTS}.")
         if list_seed is None and variant in ("EPS2", "EPS2b"):
@@ -33,9 +33,13 @@ class PrintSpeech(BaseExperiment):
         self.practice = variant == "Practice"
         self.list_seed = list_seed if list_seed is not None else randbits(32)
         trials = build_trials(variant, self.list_seed, Random())
-        self.baseline = 0 if self.practice else 30
-        self.ending = 1 if self.practice else 5
-        self.rest = 15
+        if test:
+            trials = trials.drop_duplicates("condition").reset_index(drop=True)
+            trials["block"] = 1
+        self.test = test
+        self.baseline = 0 if self.practice or test else 30
+        self.ending = 1 if self.practice or test else 5
+        self.rest = 0 if test else 15
         duration = self.baseline + 2 * len(trials) + self.rest * trials.block.max() + self.ending
         super().__init__(f"PrintSpeech {variant}", int(duration), eeg, save_fn,
                          len(trials), iti=1, soa=1, jitter=0, devices=devices,
@@ -146,7 +150,7 @@ class PrintSpeech(BaseExperiment):
                 self.window.callOnFlip(self._offset, idx)
                 if not self._hold(self.fixation, self.iti):
                     return False
-            if not self._hold(self.fixation, self.rest):
+            if self.rest and not self._hold(self.fixation, self.rest):
                 return False
         return self._hold(self.end_message, self.ending)
 
@@ -156,7 +160,8 @@ class PrintSpeech(BaseExperiment):
     def run(self, instructions=True):
         if self.save_fn is None:
             device = self.eeg.device_name if self.eeg else "behavioral"
-            self.save_fn = generate_save_fn(device, self.variant, 0, 0)
+            name = f"{self.variant}_test" if self.test else self.variant
+            self.save_fn = generate_save_fn(device, name, 0, 0)
         path = Path(self.save_fn)
         self.trials_fn = path.with_name(path.stem + "_trials.csv")
         self.trials[["onset", "offset"]] = float("nan")

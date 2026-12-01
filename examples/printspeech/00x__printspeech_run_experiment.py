@@ -25,17 +25,20 @@ def main():
     parser.add_argument("--session", type=int, default=0)
     parser.add_argument("--board", help="EEG-ExPy recording device, e.g. muse2")
     parser.add_argument("--xid", type=int, help="Cedrus trigger device index")
+    parser.add_argument("--test", action="store_true",
+                        help="Show one trial per condition and save under a separate test folder")
     args = parser.parse_args()
 
     from eegnb import generate_save_fn
     from eegnb.devices.eeg import EEG
     from eegnb.experiments import PrintSpeech
 
-    save_fn = generate_save_fn(args.board or "behavioral", args.variant, args.subject, args.session)
+    name = f"{args.variant}_test" if args.test else args.variant
+    save_fn = generate_save_fn(args.board or "behavioral", name, args.subject, args.session)
     eeg = EEG(device=args.board) if args.board else None
     devices = [EEG(device="nirsport2", xid_num=args.xid)] if args.xid is not None else None
     experiment = PrintSpeech(args.variant, eeg=eeg, devices=devices, save_fn=save_fn,
-                             list_seed=args.subject)
+                             list_seed=args.subject, test=args.test, use_fullscr=not args.test)
     completed = experiment.run()
     print("Completed" if completed else "Stopped", args.variant)
     if experiment.trials_fn.exists():
