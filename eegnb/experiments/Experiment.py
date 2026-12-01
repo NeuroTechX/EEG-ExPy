@@ -8,6 +8,8 @@ obj = VisualP300({parameters})
 obj.run()
 """
 
+from contextlib import ExitStack
+from pathlib import Path
 from abc import abstractmethod, ABC
 from typing import Callable
 from eegnb.devices.eeg import EEG
@@ -51,7 +53,10 @@ class BaseExperiment(ABC):
         Press spacebar to continue. \n""".format(self.exp_name)
         self.duration = duration
         self.eeg: EEG = eeg
-        self.devices = devices
+        self.devices = []
+        for device in (() if devices is list else devices or ()):
+            if device is not eeg and all(device is not other for other in self.devices):
+                self.devices.append(device)
         self.save_fn = save_fn
         self.n_trials = n_trials
         self.iti = iti
@@ -336,37 +341,51 @@ class BaseExperiment(ABC):
 
             return True
 
+    def recording_targets(self):
+        """Pair each recording device with its output, in caller order."""
+        recorders = [dev for dev in self.devices
+                     if getattr(dev, "backend", None) in ("brainflow", "eegnb_dummy")]
+        if self.eeg is not None:
+            recorders.insert(0, self.eeg)
+        if recorders and self.save_fn is None:
+            session = random.randint(1000, 10000)
+            self.save_fn = generate_save_fn(recorders[0].device_name, self.name.replace(" ", "_"),
+                                            session, session, data_dir="unnamed")
+        targets = []
+        multi_device = len(recorders) > 1
+        for index, device in enumerate(recorders, start=1):
+            channel_names = device.ch_names or device.channels
+            device.recording_channel_names = (
+                [f"D{index}__{'_'.join(str(name).split())}" for name in channel_names]
+                if multi_device else list(channel_names)
+            )
+            path = self.save_fn
+            if index > 1:
+                base = Path(path)
+                path = base.with_name(f"{base.stem}_{index}_{device.device_name}{base.suffix}")
+            targets.append((device, path))
+        return targets
+
     def run(self, instructions=True):
-        """ Run the experiment """
-
-        # Setup the experiment
-        self.setup(instructions)
-
-        # Start EEG Stream, wait for signal to settle, and then pull timestamp for start point
-        if self.eeg:
-            if self.eeg.backend not in ['serialport']:
-                print("Wait for the EEG-stream to start...")
-                self.eeg.start(self.save_fn, duration=self.duration + 5)
-                print("EEG Stream started")
-
-        # Record experiment until a key is pressed or duration has expired.
-        record_start_time = time()
-
-        try:
-            self._run_trial_loop(record_start_time, self.duration)
-
-            # Clearing the screen for the next trial
-            event.clearEvents()
-        finally:
-            # Closing the EEG stream
-            if self.eeg:
-                self.eeg.stop()
-
+        """Start all recorders before presenting the shared stimulus sequence."""
+        with ExitStack() as cleanup:
+            try:
+                ready = self.setup(instructions)
+            finally:
+                if hasattr(self, "window"):
+                    cleanup.callback(self.window.close)
+            if ready is False:
+                return False
             if self.use_vr:
-                self.vr.save_telemetry(self.save_fn)
+                cleanup.callback(self.vr.save_telemetry, self.save_fn)
+            for device, path in self.recording_targets():
+                if device.backend not in ("serialport", "xidport"):
+                    device.start(path, duration=self.duration + 5)
+                cleanup.callback(device.stop)
 
-            # Closing the window
-            self.window.close()
+            completed = self._run_trial_loop(time(), self.duration)
+            event.clearEvents()
+            return completed
 
     def send_triggers(self, marker):
         """Send timing triggers to recording device[s]"""
