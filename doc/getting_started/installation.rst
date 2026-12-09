@@ -91,7 +91,7 @@ Use the following commands to download the repo, create and activate a conda or 
 
                  cd eeg-expy
 
-                 pip install -e .
+                 pip install -e ".[full]"
 
           .. tab:: Linux or MacOS
 
@@ -107,7 +107,9 @@ Use the following commands to download the repo, create and activate a conda or 
 
                  cd eeg-expy
 
-                 pip install -e .
+                 pip install -e ".[full]"
+
+       `.[full]` matches the `eeg-expy-full` conda environment. If you only want to analyze existing data, `pip install -e .` installs the analysis requirements alone; it is not enough to run the test cell below, which also needs the streaming and stimulus presentation requirements (`.[streamstim]`).
 
 
 
@@ -129,31 +131,31 @@ Start a jupyter notebooks session and you will be presented with the eeg-expy fi
 .. code-block:: python
 
    # Imports
-   import os
    from eegnb import generate_save_fn
    from eegnb.devices.eeg import EEG
-   from eegnb.experiments.visual_n170 import n170
+   from eegnb.experiments import VisualN170
    from eegnb.analysis.utils import load_data
 
    # Define some variables
-   board_name = 'muse'
+   board_name = 'muse2'
    # board_name = 'cyton'
-   experiment = 'visual_n170'
-   session = 999
-   subject = 999 # a 'very British number'
-   record_duration=120
+   experiment_name = 'visual_n170'
+   subject_id = 999 # a 'very British number'
+   session_nb = 999
+   record_duration = 120
 
    # Initiate EEG device
    eeg_device = EEG(device=board_name)
 
    # Create output filename
-   save_fn = generate_save_fn(board_name, experiment, subject)
+   save_fn = generate_save_fn(board_name, experiment_name, subject_id, session_nb)
 
    # Run experiment
-   n170.present(duration=record_duration, eeg=eeg_device, save_fn=save_fn)
+   experiment = VisualN170(duration=record_duration, eeg=eeg_device, save_fn=save_fn)
+   experiment.run()
 
    # Load recorded data
-   raw = load_data(subject, session, board_names, experiment)
+   raw = load_data(subject_id, session_nb, board_name, experiment_name)
 
 
 MUSE Requirements
