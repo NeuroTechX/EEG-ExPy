@@ -260,7 +260,12 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../experiments/gonogo.html">Visual Go-No-Go</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../experiments/all_examples.html">All Notebook Examples</a><ul>
+<li class="toctree-l1"><a class="reference internal" href="../experiments/all_examples.html">All Notebook Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../experiments/all_examples.html#english-printspeech">English PrintSpeech</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="printspeech/index.html">English PrintSpeech</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="printspeech/00x__printspeech_run_experiment.html">Run an English PrintSpeech session</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="visual_cueing/01r__cueing_singlesub_analysis.html">Cueing Single Subject Analysis</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="visual_cueing/01r__cueing_singlesub_analysis.html#setup">Setup</a></li>
 <li class="toctree-l3"><a class="reference internal" href="visual_cueing/01r__cueing_singlesub_analysis.html#load-data">Load Data</a></li>
@@ -447,7 +452,36 @@
 <span id="examples"></span><h1>All Notebook Examples<a class="headerlink" href="#all-notebook-examples" title="Link to this heading"></a></h1>
 <p>This section has examples of different functionality available in the module.</p>
 <p>Examples are organized by topic, and can be explored in any order.</p>
-<div id='sg-tag-list' class='sphx-glr-tag-list'></div><div class="sphx-glr-thumbnails"></div><div id='sg-tag-list' class='sphx-glr-tag-list'></div><div class="sphx-glr-thumbnails"><div class="sphx-glr-thumbcontainer" tooltip="Cueing Single Subject Analysis"><img alt="" src="../_images/sphx_glr_01r__cueing_singlesub_analysis_thumb.png" />
+<div id='sg-tag-list' class='sphx-glr-tag-list'></div><div class="sphx-glr-thumbnails"></div></section>
+<section id="english-printspeech">
+<h1>English PrintSpeech<a class="headerlink" href="#english-printspeech" title="Link to this heading"></a></h1>
+<p>Participants silently read printed stimuli and listen to recorded sounds.
+Each main run has a 30-second fixation baseline, then 12 randomly ordered
+blocks of six trials. Each stimulus lasts one second and is followed by one
+second of fixation. Every block ends with 15 seconds of fixation. The final
+message lasts five seconds. Practice has four blocks, nine trials, no baseline
+and a one-second final message.</p>
+<p>Install BACS2sans on the presentation computer or place BACS2sans.otf in
+<code class="docutils literal notranslate"><span class="pre">eegnb/experiments/printspeech/stimuli/fonts/</span></code> in the experiment checkout. The
+false-font condition displays ordinary letter strings using its pseudoletters.
+The font authors distribute their files in the <a class="reference external" href="https://osf.io/dj8qm/">BACS project</a>.
+The included CSV combines the English PrintSpeech condition lists and the
+four practice worksheets. The WAV files are the original recordings.</p>
+<p>Use the same subject number for paired runs in the example runner. The shared
+list seed recreates the source task’s shuffled lists across separate processes.
+EPS1b and EPS2 retain the original fixed six-item vocoded-speech selection.
+Block order is randomized separately for each run.</p>
+<p>The trial CSV includes the condition, displayed text or WAV filename, block,
+list seed, and timestamps in Unix seconds at stimulus onset and at the switch
+to fixation. Onsets mark the display flip used to schedule playback. Main-run
+markers 1 through 8 are visual regular words, auditory regular words, visual
+irregular words, auditory irregular words, visual pseudowords, auditory
+pseudowords, false font and vocoded speech, respectively. Practice sends no
+markers. Escape during a run saves the trials presented so far.</p>
+<div id='sg-tag-list' class='sphx-glr-tag-list'></div><div class="sphx-glr-thumbnails"><div class="sphx-glr-thumbcontainer" tooltip="Install the BACS2 false font on the presentation computer. The condition lists and audio used by the five runs are included in the package. From the repository root, run for example::"><img alt="" src="../_images/sphx_glr_00x__printspeech_run_experiment_thumb.png" />
+<p><a class="reference internal" href="printspeech/00x__printspeech_run_experiment.html"><span class="doc">Run an English PrintSpeech session</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Run an English PrintSpeech session</div>
+</div></div><div id='sg-tag-list' class='sphx-glr-tag-list'></div><div class="sphx-glr-thumbnails"><div class="sphx-glr-thumbcontainer" tooltip="Cueing Single Subject Analysis"><img alt="" src="../_images/sphx_glr_01r__cueing_singlesub_analysis_thumb.png" />
 <p><a class="reference internal" href="visual_cueing/01r__cueing_singlesub_analysis.html"><span class="doc">Cueing Single Subject Analysis</span></a></p>
   <div class="sphx-glr-thumbnail-title">Cueing Single Subject Analysis</div>
 </div><div class="sphx-glr-thumbcontainer" tooltip="Cueing Group Analysis"><img alt="" src="../_images/sphx_glr_02r__cueing_group_analysis_thumb.png" />
