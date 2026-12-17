@@ -32,6 +32,7 @@ except (ImportError, OSError):
         "xid",
     )
 
+from eegnb.devices.cyton import assert_ftdi_latency_1ms
 from eegnb.devices.utils import (
     get_openbci_usb,
     create_stim_array,
@@ -89,6 +90,7 @@ class EEG:
         ip_addr=None,
         ch_names=None,
         config=None,
+        analog_mode=False,
         make_logfile=False,
         include_all_streams=False):
         """The initialization function takes the name of the EEG device and determines whether or not
@@ -114,6 +116,9 @@ class EEG:
         self.ip_addr = ip_addr
         self.other = other
         self.config = config
+        self.analog_mode = analog_mode
+        self._drained = []
+        self._last_drained_timestamp = None
         self.make_logfile = make_logfile # currently only used for kf
         self.backend = self._get_backend(self.device_name)
         self.initialize_backend()
@@ -353,6 +358,9 @@ class EEG:
             serial_port = str(self.serial_port)
             self.brainflow_params.serial_port = serial_port
 
+        if self.device_name in ('cyton', 'cyton_daisy'):
+            assert_ftdi_latency_1ms(str(self.brainflow_params.serial_port))
+
         # Initialize board_shim
         self.sfreq = BoardShim.get_sampling_rate(self.brainflow_id)
         self.board = BoardShim(self.brainflow_id, self.brainflow_params)
@@ -362,11 +370,26 @@ class EEG:
         if self.config:
             # For Cyton boards, split config string by 'X' delimiter and apply each setting
             if 'cyton' in self.device_name:
-                config_settings = self.config.split('X')
+                config_settings = [s for s in self.config.split('X') if s]
                 for setting in config_settings:
-                    self.board.config_board(setting + 'X')
+                    cmd = setting + 'X'
+                    response = self.board.config_board(cmd)
+                    attempt = 1
+                    while not response.startswith('Success') and attempt < 3:
+                        attempt += 1
+                        response = self.board.config_board(cmd)
+                    print(f"[cyton config] {cmd} -> {response!r}"
+                          + (f" (attempt {attempt})" if attempt > 1 else ""))
+                    if not response.startswith('Success'):
+                        logger.warning(
+                            "[cyton config] %s never confirmed after %d attempts "
+                            "- channel gain may not be applied", cmd, attempt)
             else:
                 self.board.config_board(self.config)
+
+        if self.analog_mode and 'cyton' in (self.device_name or ''):
+            response = self.board.config_board('/2')
+            print(f"[cyton analog mode] /2 -> {response!r}")
 
     def _start_brainflow(self):
         # only start stream if non exists
@@ -384,6 +407,41 @@ class EEG:
         else:
             sleep(5)
 
+    def drain_brainflow(self):
+        if getattr(self, "backend", None) != "brainflow" or not self.stream_started:
+            return
+        if getattr(self, "device_name", None) == "museS_athena_bfn":
+            self._drained.append(self._read_athena_streams())
+            if len(self._drained[-1]["default"]):
+                self._last_drained_timestamp = self._drained[-1]["default"].index[-1]
+            if self.save_fn:
+                try:
+                    self._write_recording(*self._save_athena_streams())
+                except Exception as exc:
+                    logger.warning("could not flush partial recording: %s", exc)
+            return
+        chunk = self.board.get_board_data()
+        if chunk is not None and getattr(chunk, "size", 0):
+            self._drained.append(chunk)
+            self._last_drained_timestamp = chunk[self.timestamp_channel][-1]
+        if self.save_fn:
+            try:
+                self._write_brainflow_csv(self._drained_data())
+            except Exception as exc:
+                logger.warning("could not flush partial recording: %s", exc)
+
+    def _drained_data(self):
+        if not self._drained:
+            return np.empty((0, 0))
+        if len(self._drained) == 1:
+            return self._drained[0]
+        return np.concatenate(self._drained, axis=1)
+
+    def _write_brainflow_csv(self, data):
+        if data is None or getattr(data, "size", 0) == 0:
+            return
+        self._write_recording(*self._brainflow_extract(data))
+
     def _stop_brainflow(self):
         """This functions kills the brainflow backend and saves the data to a CSV file."""
 
@@ -391,30 +449,36 @@ class EEG:
         if self.device_name == "museS_athena_bfn":
             try:
                 self.board.stop_stream()
-                streams = self._read_athena_streams()
+                self._drained.append(self._read_athena_streams())
             finally:
                 self.board.release_session()
                 self.stream_started = False
-            recording = Path(self.save_fn)
-            directory = recording.parent / (recording.stem + "_streams")
-            directory.mkdir(exist_ok=True)
-            for name, frame in streams.items():
-                frame.to_csv(directory / (name + ".csv"))
-            if self.include_all_streams:
-                output = self._align_athena_streams(streams)
-            else:
-                names = self.channels if self.ch_names is None else self.ch_names
-                output = streams["default"][list(names)]
-            ch_names = list(output.columns)
-            eeg_data = output.to_numpy()
-            timestamps = output.index.to_numpy()
+            ch_names, eeg_data, timestamps = self._save_athena_streams()
         else:
-            data = self.board.get_board_data()  # will clear board buffer
+            self._drained.append(self.board.get_board_data())  # will clear board buffer
+            data = self._drained_data()
             self.board.stop_stream()
             self.board.release_session()
             ch_names, eeg_data, timestamps = self._brainflow_extract(data)
 
+        self._write_recording(ch_names, eeg_data, timestamps)
 
+    def _save_athena_streams(self):
+        streams = {name: pd.concat([block[name] for block in self._drained])
+                   for name in self._drained[-1]}
+        recording = Path(self.save_fn)
+        directory = recording.parent / (recording.stem + "_streams")
+        directory.mkdir(exist_ok=True)
+        for name, frame in streams.items():
+            frame.to_csv(directory / (name + ".csv"))
+        if self.include_all_streams:
+            output = self._align_athena_streams(streams)
+        else:
+            names = self.channels if self.ch_names is None else self.ch_names
+            output = streams["default"][list(names)]
+        return list(output.columns), output.to_numpy(), output.index.to_numpy()
+
+    def _write_recording(self, ch_names, eeg_data, timestamps):
         # Create a column for the stimuli to append to the EEG data
         stim_array = create_stim_array(timestamps, self.markers)
         timestamps = timestamps[..., None]
@@ -461,11 +525,21 @@ class EEG:
         eeg_data = data[:, BoardShim.get_eeg_channels(self.brainflow_id)]
         timestamps = data[:, BoardShim.get_timestamp_channel(self.brainflow_id)]
 
+        if self.analog_mode:
+            try:
+                analog_idx = BoardShim.get_analog_channels(self.brainflow_id)
+                if len(analog_idx):
+                    aux_data = data[:, analog_idx]
+                    eeg_data = np.append(eeg_data, aux_data, axis=1)
+                    ch_names = list(ch_names) + [f"AUX{i}" for i in range(len(analog_idx))]
+            except Exception as e:
+                logger.warning("could not read analog channels: %s", e)
+
         return ch_names, eeg_data, timestamps
 
     def _brainflow_push_sample(self, marker):
-        last_timestamp = self.board.get_current_board_data(1)[self.timestamp_channel][0]
-        self.markers.append([marker, last_timestamp])
+        newest = self.board.get_current_board_data(1)[self.timestamp_channel]
+        self.markers.append([marker, newest[0] if len(newest) else self._last_drained_timestamp])
 
     def get_recent_streams(self, n_samples=256):
         """Return Athena's default, auxiliary and ancillary frames, indexed by
@@ -771,6 +845,8 @@ class EEG:
         if self.backend == "brainflow":
             self._start_brainflow()
             self.markers = []
+            self._drained = []
+            self._last_drained_timestamp = None
         elif self.backend == "muselsl":
             self._start_muse(duration)
         elif self.backend == "kernelflow":
@@ -800,6 +876,10 @@ class EEG:
            self._serial_push_sample(marker=marker) 
         elif self.backend == "xidport":
            self._xid_push_sample(marker=marker)
+
+    def drain(self):
+        if self.backend == "brainflow":
+            self.drain_brainflow()
 
     def stop(self):
         if self.backend == "brainflow":
