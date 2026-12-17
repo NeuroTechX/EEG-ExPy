@@ -5,10 +5,12 @@ pytest.importorskip("psychopy")
 
 from eegnb.experiments.Experiment import BaseExperiment
 from eegnb.experiments.BlockExperiment import BlockExperiment
+from eegnb.experiments.visual_n170.n170 import VisualN170
 
 
 class _Recorder:
     backend = "brainflow"
+    device_name = "synthetic"
 
     def __init__(self):
         self.started = False
@@ -19,6 +21,21 @@ class _Recorder:
 
     def stop(self):
         self.stopped = True
+
+
+def test_n170_single_and_multi_device_recording_targets(tmp_path):
+    first, second = _Recorder(), _Recorder()
+    output = tmp_path / "recording.csv"
+    single = VisualN170(eeg=first, save_fn=output)
+    assert single.eeg is first
+    assert single.recording_targets() == [(first, output)]
+
+    multi = VisualN170(devices=[first, second], save_fn=output)
+    assert multi.eeg is None
+    assert multi.devices == [first, second]
+    assert multi.recording_targets() == [
+        (first, output), (second, tmp_path / "recording_2_synthetic.csv")
+    ]
 
 
 def _experiment(base, fail, **kwargs):
