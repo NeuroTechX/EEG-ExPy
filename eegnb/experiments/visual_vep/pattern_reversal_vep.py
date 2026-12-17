@@ -1,5 +1,4 @@
-﻿from time import time
-import numpy as np
+﻿import numpy as np
 
 from psychopy import visual
 from typing import Optional, Dict, Any
@@ -203,9 +202,7 @@ class VisualPatternReversalVEP(BlockExperiment):
             self.black_background.draw()
         self.window.flip()
 
-        # Pushing the sample to the EEG
-        marker = self.markernames[label]
-        self.eeg.push_sample(marker=marker, timestamp=time())
+        self.push_marker(self.markernames[label])
 
     def present_iti(self):
         if self.use_vr:

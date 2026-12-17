@@ -22,7 +22,7 @@ class BlockExperiment(BaseExperiment, ABC):
     """
 
     def __init__(self, exp_name, block_duration, eeg, save_fn, block_trial_size, n_blocks, iti: float, soa: float, jitter: float,
-                 use_vr=False, use_fullscr=True, screen_num=0, stereoscopic=False, devices = list):
+                 use_vr=False, use_fullscr=True, screen_num=0, stereoscopic=False, devices=None):
         """ Initializer for the BlockExperiment Class
 
         Args:

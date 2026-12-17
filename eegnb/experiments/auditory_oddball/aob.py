@@ -4,7 +4,6 @@ from psychopy import prefs
 
 from psychopy import visual, core, event, sound
 
-from time import time
 from eegnb.devices.eeg import EEG
 from eegnb.experiments import Experiment
 from typing import Optional
@@ -79,11 +78,6 @@ class AuditoryOddball(Experiment.BaseExperiment):
         self.auds[ind].stop()
         self.auds[ind].play()
 
-        # Push sample
-        if self.eeg:
-            timestamp = time()
-            marker = [self.markernames[ind]]
-            marker = list(map(int, marker))
-            self.eeg.push_sample(marker=marker, timestamp=timestamp)
+        self.push_marker(self.markernames[ind])
 
 
