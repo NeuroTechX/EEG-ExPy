@@ -47,6 +47,7 @@ setup(
     entry_points={"console_scripts": ["eegnb=eegnb.cli.__main__:main",
                                       "eegexpy=eegnb.cli.__main__:main"]},
     packages=find_packages(),
+    package_data={"eegnb.experiments.printspeech": ["stimuli/*.csv", "stimuli/audio/*.wav"]},
     classifiers=[
         "Programming Language :: Python :: 3",
         "License :: OSI Approved :: MIT License",

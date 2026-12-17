@@ -19,3 +19,6 @@ htmlcov
 .idea/
 
 **/.DS_Store
+
+# Locally installed PrintSpeech fonts
+eegnb/experiments/printspeech/stimuli/fonts/*.otf
