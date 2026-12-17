@@ -1,4 +1,5 @@
-﻿import logging
+import logging
+import subprocess
 import sys
 import pytest
 from unittest.mock import patch, MagicMock
@@ -8,14 +9,13 @@ from eegnb.devices.eeg import EEG
 
 def test_cli_import_does_not_eagerly_import_psychopy():
     """Ensure CLI startup defers PsychoPy/GUI imports until needed, avoiding Windows COM STA conflicts with BLE."""
-    for mod in list(sys.modules):
-        if mod in ("eegnb.cli.__main__", "eegnb.analysis.streaming_utils", "psychopy"):
-            sys.modules.pop(mod, None)
-
-    import eegnb.cli.__main__  # noqa: F401
-
-    assert "eegnb.analysis.streaming_utils" not in sys.modules
-    assert "psychopy" not in sys.modules
+    code = (
+        "import sys; "
+        "import eegnb.cli.__main__; "
+        "assert 'eegnb.analysis.streaming_utils' not in sys.modules; "
+        "assert 'psychopy' not in sys.modules"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 def test_brainflow_prepare_session_failure_logs_and_releases(caplog):
