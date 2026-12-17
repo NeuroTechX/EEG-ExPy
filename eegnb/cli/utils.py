@@ -1,17 +1,19 @@
 
-try:
-    #change the pref libraty to PTB and set the latency mode to high precision
-    from psychopy import prefs
-    prefs.hardware['audioLib'] = 'PTB'
-    prefs.hardware['audioLatencyMode'] = 3
-except ImportError:
-    pass
-
-
 from eegnb.devices.eeg import EEG
 from typing import Optional
 
+def _configure_psychopy_prefs():
+    try:
+        #change the pref libraty to PTB and set the latency mode to high precision
+        from psychopy import prefs
+        prefs.hardware['audioLib'] = 'PTB'
+        prefs.hardware['audioLatencyMode'] = 3
+    except ImportError:
+        pass
+
+
 def get_experiments():
+    _configure_psychopy_prefs()
     from eegnb.experiments import VisualN170, Experiment
     from eegnb.experiments import VisualP300
     from eegnb.experiments import VisualSSVEP
