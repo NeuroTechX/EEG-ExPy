@@ -591,6 +591,7 @@ class EEG:
 
         self.kf_evnum = 0
         self.kf_trialnum = 0
+        self.kf_open_trial = False
 
         # Send first data packet 
         data_to_send = {"id": self.kf_evnum,
@@ -606,74 +607,49 @@ class EEG:
                                          'packet_sent': data_to_send})
 
     
-    def _kf_push_sample(self, timestamp, marker, marker_name):
-
-
-        self.kf_trialnum += 1
-
-        # 1/3: Send start trial trigger
-        self.kf_evnum+=1
-        kf_trigger_timestamp = int(time()*1e6)
-        data_to_send = {
-                         "id": self.kf_evnum, #event_id,
-                         "timestamp": kf_trigger_timestamp, # timestamp
-                         "event": 'start_trial', #marker_name, #event_name,
-                         "value": str(self.kf_trialnum), #str(marker_name), 
-                        }
+    def _kf_send(self, event, value, timestamp=None, experiment_timestamp=None):
+        """Send one event to Kortex, stamped with timestamp (Unix seconds) or the current time."""
+        self.kf_evnum += 1
+        kf_trigger_timestamp = int((time() if timestamp is None else timestamp) * 1e6)
+        data_to_send = {"id": self.kf_evnum,
+                        "timestamp": kf_trigger_timestamp,
+                        "event": event,
+                        "value": str(value)}
         self._kf_sendeventinfo(data_to_send)
-        self.kf_triggers_history.append({'kf_evnum': '%s' %self.kf_evnum,
-                                         'kf_trigger_timestamp': kf_trigger_timestamp,
-                                         'experiment_timestamp': timestamp,
-                                         'packet_sent': data_to_send})
-        # 2/3: Send trial_type trigger
-        self.kf_evnum+=1
-        kf_trigger_timestamp = int(time()*1e6)
-        data_to_send = {
-                         "id": self.kf_evnum, #event_id,
-                         "timestamp": kf_trigger_timestamp, # timestamp
-                         "event": 'trial_type', #marker_name, #event_name,
-                         "value": str(marker), #str(marker_name), 
-                        }
-        self._kf_sendeventinfo(data_to_send)
-        self.kf_triggers_history.append({'kf_evnum': '%s' %self.kf_evnum,
-                                         'kf_trigger_timestamp': kf_trigger_timestamp,
-                                         'experiment_timestamp': timestamp,
-                                         'packet_sent': data_to_send})
-        # 3/3: Send end trial trigger
-        self.kf_evnum+=1
-        kf_trigger_timestamp = int(time()*1e6)
-        data_to_send = {
-                         "id": self.kf_evnum, #event_id,
-                         "timestamp": kf_trigger_timestamp, # timestamp
-                         "event": 'end_trial', #marker_name, #event_name,
-                         "value":  str(self.kf_trialnum), #str(marker_name), 
-                        }
-        self._kf_sendeventinfo(data_to_send)
-        self.kf_triggers_history.append({'kf_evnum': '%s' %self.kf_evnum,
-                                         'kf_trigger_timestamp': kf_trigger_timestamp,
-                                         'experiment_timestamp': timestamp,
-                                         'packet_sent': data_to_send})
-   
-    def _stop_kf(self):
-
-        self.kf_evnum+=1
-        kf_stop_timestamp = int(time()*1e6)
-
-        # Send end experiment trigger
-        data_to_send = {
-                        "id": self.kf_evnum,
-                        "timestamp": kf_stop_timestamp,
-                        "event": "end_experiment",
-                        "value": "1"
-                        }
-        self._kf_sendeventinfo(data_to_send)
-
         self.kf_triggers_history.append({'kf_evnum': '%s' % self.kf_evnum,
-                                         'kf_stop_timestamp': kf_stop_timestamp,
+                                         'kf_trigger_timestamp': kf_trigger_timestamp,
+                                         'experiment_timestamp': experiment_timestamp,
                                          'packet_sent': data_to_send})
-       
+
+    def _kf_push_sample(self, timestamp, marker, marker_name, defer_trial_end=False):
+        """Send start_trial and trial_type stamped with the experiment's onset time.
+
+        Kortex sets each trial's duration from end_trial. With defer_trial_end the
+        experiment sends end_trial itself through push_trial_end at stimulus offset;
+        otherwise it follows immediately, giving a zero-length trial.
+        """
+        if self.kf_open_trial:
+            self._kf_push_trial_end(timestamp)
+        self.kf_trialnum += 1
+        self._kf_send('start_trial', self.kf_trialnum, timestamp, timestamp)
+        self._kf_send('trial_type', marker, timestamp, timestamp)
+        self.kf_open_trial = True
+        if not defer_trial_end:
+            self._kf_push_trial_end(timestamp)
+
+    def _kf_push_trial_end(self, timestamp=None):
+        if self.kf_open_trial:
+            self._kf_send('end_trial', self.kf_trialnum, timestamp, timestamp)
+            self.kf_open_trial = False
+
+    def _stop_kf(self):
+        # Close a trial interrupted before its offset so Kortex sees matching events.
+        self._kf_push_trial_end()
+        self._kf_send('end_experiment', 1)
+
         if self.make_logfile:
-            self.kf_logfile_handle.write(self.kf_triggers_history)
+            for entry in self.kf_triggers_history:
+                self.kf_logfile_handle.write(json.dumps(entry, default=str) + '\n')
             self.kf_logfile_handle.close()
 
 
@@ -782,24 +758,35 @@ class EEG:
 
 
 
-    def push_sample(self, marker, timestamp, marker_name=None):
+    def push_sample(self, marker, timestamp, marker_name=None, defer_trial_end=False):
         """
         Universal method for pushing a marker and its timestamp to store alongside the EEG data.
 
         Parameters:
             marker (int): marker number for the stimuli being presented.
             timestamp (float): timestamp of stimulus onset from time.time() function.
+            defer_trial_end (bool): Kernel Flow only. Leave the trial open until
+                push_trial_end is called at stimulus offset, so Kortex records its duration.
         """
         if self.backend == "brainflow":
             self._brainflow_push_sample(marker=marker)
         elif self.backend == "muselsl":
             self._muse_push_sample(marker=marker, timestamp=timestamp)
         elif self.backend == "kernelflow":
-           self._kf_push_sample(marker=marker,timestamp=timestamp, marker_name=marker_name)
+           self._kf_push_sample(marker=marker, timestamp=timestamp, marker_name=marker_name,
+                                defer_trial_end=defer_trial_end)
         elif self.backend == "serialport": 
            self._serial_push_sample(marker=marker) 
         elif self.backend == "xidport":
            self._xid_push_sample(marker=marker)
+
+    def push_trial_end(self, timestamp):
+        """Mark the offset of the trial opened by push_sample(..., defer_trial_end=True).
+
+        Only Kernel Flow records trial offsets; other backends ignore this call.
+        """
+        if self.backend == "kernelflow":
+            self._kf_push_trial_end(timestamp)
 
     def stop(self):
         if self.backend == "brainflow":

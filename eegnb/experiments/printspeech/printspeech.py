@@ -108,8 +108,12 @@ class PrintSpeech(BaseExperiment):
         self.trials.at[idx, "onset"] = timestamp
         if marker is not None:
             if self.eeg:
-                value = [marker] if self.eeg.backend == "muselsl" else marker
-                self.eeg.push_sample(marker=value, timestamp=timestamp)
+                if self.eeg.backend == "kernelflow":
+                    # Kortex takes the trial duration from end_trial, sent in _offset.
+                    self.eeg.push_sample(marker=marker, timestamp=timestamp, defer_trial_end=True)
+                else:
+                    value = [marker] if self.eeg.backend == "muselsl" else marker
+                    self.eeg.push_sample(marker=value, timestamp=timestamp)
             if self.devices:
                 self.send_triggers(marker)
 
@@ -138,7 +142,10 @@ class PrintSpeech(BaseExperiment):
             clip.stop()
 
     def _offset(self, idx):
-        self.trials.at[idx, "offset"] = time()
+        timestamp = time()
+        self.trials.at[idx, "offset"] = timestamp
+        if self.eeg and self.eeg.backend == "kernelflow" and not self.practice:
+            self.eeg.push_trial_end(timestamp)
 
     def _present_blocks(self):
         if self.baseline and not self._hold(self.fixation, self.baseline):

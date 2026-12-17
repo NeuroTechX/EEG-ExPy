@@ -34,14 +34,7 @@ def test_practice_and_audio_materials():
                 assert (STIMULI / "audio" / row["stimulus"]).is_file()
 
 
-@pytest.mark.parametrize("variant,interrupt", [("EPS1", False), ("Practice", False), ("EPS1", True)])
-def test_run_with_simulated_display(variant, interrupt, tmp_path, monkeypatch):
-    pytest.importorskip("psychopy")
-    from eegnb.experiments.printspeech.printspeech import PrintSpeech
-
-    eeg = Mock(backend="muselsl")
-    trigger = Mock()
-    exp = PrintSpeech(variant, eeg=eeg, devices=[trigger], save_fn=tmp_path / "eeg.csv")
+def _simulated_run(exp, monkeypatch, interrupt=False):
     flips = []
     exp.window = Mock()
     exp.window.callOnFlip.side_effect = lambda fn, *args: flips.append((fn, args))
@@ -65,7 +58,40 @@ def test_run_with_simulated_display(variant, interrupt, tmp_path, monkeypatch):
                  if r.condition.startswith("aud")}
     monkeypatch.setattr(exp, "setup", lambda instructions: True)
     monkeypatch.setattr("eegnb.experiments.printspeech.printspeech.high_priority_section", nullcontext)
-    assert exp.run() is (not interrupt)
+    return exp.run()
+
+
+@pytest.mark.parametrize("variant", ["EPS1", "Practice"])
+def test_kernelflow_trials_end_at_offset(variant, tmp_path, monkeypatch):
+    pytest.importorskip("psychopy")
+    from eegnb.experiments.printspeech.printspeech import PrintSpeech
+
+    eeg = Mock(backend="kernelflow")
+    exp = PrintSpeech(variant, eeg=eeg, save_fn=tmp_path / "eeg.csv", test=True)
+    assert _simulated_run(exp, monkeypatch)
+    if exp.practice:
+        eeg.push_sample.assert_not_called()
+        eeg.push_trial_end.assert_not_called()
+        return
+    assert [c.kwargs for c in eeg.push_sample.call_args_list] == [
+        dict(marker=m, timestamp=on, defer_trial_end=True)
+        for m, on in zip(exp.trials.marker, exp.trials.onset)
+    ]
+    assert [c.args for c in eeg.push_trial_end.call_args_list] == [
+        (off,) for off in exp.trials.offset
+    ]
+
+
+@pytest.mark.parametrize("variant,interrupt", [("EPS1", False), ("Practice", False), ("EPS1", True)])
+def test_run_with_simulated_display(variant, interrupt, tmp_path, monkeypatch):
+    pytest.importorskip("psychopy")
+    from eegnb.experiments.printspeech.printspeech import PrintSpeech
+
+    eeg = Mock(backend="muselsl")
+    trigger = Mock()
+    exp = PrintSpeech(variant, eeg=eeg, devices=[trigger], save_fn=tmp_path / "eeg.csv")
+    assert _simulated_run(exp, monkeypatch, interrupt) is (not interrupt)
+    eeg.push_trial_end.assert_not_called()
     expected = 1 if interrupt else exp.n_trials
     assert eeg.push_sample.call_count == trigger.push_sample.call_count == (0 if exp.practice else expected)
     if not exp.practice:
